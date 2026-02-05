@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Plus } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
+import { useColorScheme } from '../../hooks/useColorScheme';
 import {
   Avatar,
   Button,
@@ -30,6 +31,17 @@ export default function DogProfileScreen() {
   const [events, setEvents] = useState<Event[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
   const { userProfile } = useAuth();
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  
+  // Define colors that work with both themes
+  const colors = {
+    text: isDark ? '#ffffff' : '#1a1a1a',
+    textMuted: isDark ? '#d1d5db' : '#6b7280',
+    background: isDark ? '#1a1a1a' : '#ffffff',
+    backgroundStrong: isDark ? '#2a2a2a' : '#f8f9fa',
+    border: isDark ? '#374151' : '#e5e7eb'
+  };
 
   useEffect(() => {
     if (id && userProfile) {
@@ -58,19 +70,18 @@ export default function DogProfileScreen() {
     const canViewDog = () => {
       switch (userProfile.role) {
         case 'viewer':
-          // Viewers cannot see hidden dogs
-          return data.status !== 'hidden';
+          // Viewers can only see available dogs (not hidden, sensitive, or deceased)
+          return ['available', 'fostered', 'adopted'].includes(data.status);
           
         case 'volunteer':
-          // Volunteers can see dogs they're assigned to or non-hidden dogs
+          // Volunteers can ONLY see dogs they're assigned to (rescuer or foster)
           return data.rescuer_id === userProfile.id || 
-                 data.foster_id === userProfile.id || 
-                 data.status !== 'hidden';
+                 data.foster_id === userProfile.id;
           
         case 'vet':
-          // Vets can see dogs assigned to them or dogs needing medical attention
+          // Vets can see dogs assigned to them OR injured dogs needing medical attention
           return data.vet_id === userProfile.id || 
-                 ['injured', 'available', 'fostered'].includes(data.status);
+                 data.status === 'injured';
           
         case 'admin':
           // Admins can see all dogs
@@ -182,13 +193,15 @@ export default function DogProfileScreen() {
     }
   };
 
-  const canAddEvent = userProfile?.role === 'admin' || userProfile?.role === 'volunteer';
+  const canAddEvent = userProfile?.role === 'admin' || 
+    (userProfile?.role === 'volunteer' && 
+     (dog?.rescuer_id === userProfile.id || dog?.foster_id === userProfile.id));
 
   if (!dog) {
     return (
       <YStack flex={1} justifyContent="center" alignItems="center" backgroundColor="$background">
-        <Spinner size="large" color="#3b82f6" />
-        <Text fontSize="$4" color="#6b7280" marginTop="$4">
+        <Spinner size="large" color="$blue9" />
+        <Text fontSize="$4" color={colors.text} marginTop="$4">
           Loading dog profile...
         </Text>
       </YStack>
@@ -219,13 +232,13 @@ export default function DogProfileScreen() {
           size="$4"
           variant="outlined"
           backgroundColor="transparent"
-          color="#3b82f6"
+          color="$blue9"
           onPress={() => router.back()}
           icon={ArrowLeft}
         >
           Back
         </Button>
-        <Text fontSize="$7" fontWeight="bold" color="$color12" numberOfLines={1} flex={1} textAlign="center">
+        <Text fontSize="$7" fontWeight="bold" color={colors.text} numberOfLines={1} flex={1} textAlign="center">
           {dog.name}
         </Text>
         <View width="$8" />
@@ -262,7 +275,7 @@ export default function DogProfileScreen() {
             </Avatar>
             
             <YStack flex={1} gap="$2">
-              <H3 color="$color12" numberOfLines={1}>{dog.name}</H3>
+              <H3 color={colors.text} numberOfLines={1}>{dog.name}</H3>
               <View
                 backgroundColor={getStatusColor(dog.status)}
                 borderRadius="$4"
@@ -276,15 +289,15 @@ export default function DogProfileScreen() {
               </View>
               
               <YStack gap="$1">
-                <Text fontSize="$3" color="#6b7280">
+                <Text fontSize="$3" color={colors.text}>
                   {dog.gender === 'male' ? '♂️' : '♀️'} {dog.gender}
                 </Text>
                 {dog.birth_date && (
-                  <Text fontSize="$3" color="#6b7280">
+                  <Text fontSize="$3" color={colors.text}>
                     🎂 {calculateAge(dog.birth_date)}
                   </Text>
                 )}
-                <Text fontSize="$3" color="#6b7280">
+                <Text fontSize="$3" color={colors.text}>
                   {dog.sterilized ? '✅ Sterilized' : '❌ Not sterilized'}
                 </Text>
               </YStack>
@@ -294,7 +307,7 @@ export default function DogProfileScreen() {
 
         {/* Location & People */}
         <YStack gap="$3" marginBottom="$4">
-          <H4 color="$color12" fontSize="$5" fontWeight="600">
+          <H4 color={colors.text} fontSize="$5" fontWeight="600">
             📍 Location & People
           </H4>
           
@@ -312,8 +325,8 @@ export default function DogProfileScreen() {
           >
             {dog.location_text && (
               <XStack justifyContent="space-between" alignItems="center" paddingVertical="$2">
-                <Text fontSize="$4" fontWeight="500" color="#6b7280">Location:</Text>
-                <Text fontSize="$4" color="$color12" flex={1} textAlign="right">
+                <Text fontSize="$4" fontWeight="500" color={colors.text}>Location:</Text>
+                <Text fontSize="$4" color={colors.text} flex={1} textAlign="right">
                   {dog.location_text}
                 </Text>
               </XStack>
@@ -321,8 +334,8 @@ export default function DogProfileScreen() {
             
             {dog.rescue_date && (
               <XStack justifyContent="space-between" alignItems="center" paddingVertical="$2">
-                <Text fontSize="$4" fontWeight="500" color="#6b7280">Rescue Date:</Text>
-                <Text fontSize="$4" color="$color12" flex={1} textAlign="right">
+                <Text fontSize="$4" fontWeight="500" color={colors.text}>Rescue Date:</Text>
+                <Text fontSize="$4" color={colors.text} flex={1} textAlign="right">
                   {new Date(dog.rescue_date).toLocaleDateString()}
                 </Text>
               </XStack>
@@ -334,7 +347,7 @@ export default function DogProfileScreen() {
         {dog.notes && (
           <YStack gap="$3" marginBottom="$4">
             <XStack alignItems="center" gap="$2">
-              <H4 color="$color12" fontSize="$5" fontWeight="600">
+              <H4 color={colors.text} fontSize="$5" fontWeight="600">
                 📝 Notes
               </H4>
               {userProfile?.role === 'viewer' && (
@@ -362,7 +375,7 @@ export default function DogProfileScreen() {
               elevation={4}
               padding="$4"
             >
-              <Paragraph fontSize="$4" color="#6b7280" lineHeight="$5">
+              <Paragraph fontSize="$4" color={colors.text} lineHeight="$5">
                 {dog.notes}
               </Paragraph>
             </Card>
@@ -372,7 +385,7 @@ export default function DogProfileScreen() {
         {/* Tags */}
         {dog.tags.length > 0 && (
           <YStack gap="$3" marginBottom="$4">
-            <H4 color="$color12" fontSize="$5" fontWeight="600">
+            <H4 color={colors.text} fontSize="$5" fontWeight="600">
               🏷️ Tags
             </H4>
             <XStack flexWrap="wrap" gap="$2">
@@ -399,7 +412,7 @@ export default function DogProfileScreen() {
         <YStack gap="$3" marginBottom="$4">
           <XStack justifyContent="space-between" alignItems="center">
             <XStack alignItems="center" gap="$2">
-              <H4 color="$color12" fontSize="$5" fontWeight="600">
+              <H4 color={colors.text} fontSize="$5" fontWeight="600">
                 📅 Timeline
               </H4>
               {userProfile?.role === 'viewer' && (
@@ -464,7 +477,7 @@ export default function DogProfileScreen() {
                       <Text fontSize="$4">
                         {getEventTypeIcon(event.event_type)}
                       </Text>
-                      <Text fontSize="$4" fontWeight="600" color="$color12" textTransform="capitalize">
+                      <Text fontSize="$4" fontWeight="600" color={colors.text} textTransform="capitalize">
                         {event.event_type}
                       </Text>
                       {event.privacy_level === 'sensitive' && userProfile?.role === 'admin' && (
@@ -492,23 +505,23 @@ export default function DogProfileScreen() {
                         </View>
                       )}
                     </XStack>
-                    <Text fontSize="$3" color="$color10">
+                    <Text fontSize="$3" color={colors.text}>
                       {formatDate(event.created_at)}
                     </Text>
                   </XStack>
                   
-                  <Text fontSize="$5" fontWeight="600" color="$color12" marginBottom="$2">
+                  <Text fontSize="$5" fontWeight="600" color={colors.text} marginBottom="$2">
                     {event.title}
                   </Text>
                   
                   {event.description && (
-                    <Paragraph fontSize="$4" color="#6b7280" lineHeight="$5" marginBottom="$3">
+                    <Paragraph fontSize="$4" color={colors.text} lineHeight="$5" marginBottom="$3">
                       {event.description}
                     </Paragraph>
                   )}
                   
                   <XStack justifyContent="flex-end">
-                    <Text fontSize="$3" color="$color10">
+                    <Text fontSize="$3" color={colors.text}>
                       {event.privacy_level === 'public' ? '🌐' : 
                        event.privacy_level === 'private' ? '🔒' : '🔐'} 
                       {event.privacy_level}
@@ -531,10 +544,10 @@ export default function DogProfileScreen() {
               padding="$6"
               alignItems="center"
             >
-              <Text fontSize="$5" fontWeight="600" color="#6b7280" marginBottom="$2">
+              <Text fontSize="$5" fontWeight="600" color={colors.text} marginBottom="$2">
                 No events yet
               </Text>
-              <Text fontSize="$4" color="$color10" textAlign="center">
+              <Text fontSize="$4" color={colors.text} textAlign="center">
                 {canAddEvent ? 'Add the first event for this dog!' : 'Check back later for updates'}
               </Text>
             </Card>

@@ -3,7 +3,8 @@ module.exports = function (api) {
   return {
     presets: ['babel-preset-expo'],
     plugins: [
-      // Tamagui plugin temporarily removed to avoid parsing errors
+      // NOTE: this is only necessary if you are using reanimated for animations
+      'react-native-reanimated/plugin',
     ],
   }
 }

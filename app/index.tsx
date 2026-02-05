@@ -1,11 +1,16 @@
-import React, { useEffect } from 'react'
-import { YStack, Spinner, Text } from 'tamagui'
-import { router } from 'expo-router'
-import { useAuth } from '../contexts/AuthContext'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { router } from 'expo-router'
+import React, { useEffect } from 'react'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { Text } from '../components/ui'
+import { useAuth } from '../contexts/AuthContext'
+import { useTheme } from '../contexts/ThemeContext'
 
 export default function IndexScreen() {
   const { session, loading } = useAuth()
+  const { theme } = useTheme()
+  
+  const styles = createStyles(theme)
 
   useEffect(() => {
     const checkInitialRoute = async () => {
@@ -41,17 +46,25 @@ export default function IndexScreen() {
   }, [session, loading])
 
   return (
-    <YStack 
-      flex={1} 
-      backgroundColor="$background" 
-      justifyContent="center" 
-      alignItems="center"
-      gap="$4"
-    >
-      <Spinner size="large" color="#3b82f6" />
-      <Text fontSize="$4" color="$color10">
+    <View style={styles.container}>
+      <ActivityIndicator size="large" color={theme.colors.primary} />
+      <Text style={styles.loadingText}>
         Loading StraySafe...
       </Text>
-    </YStack>
+    </View>
   )
 }
+
+const createStyles = (theme: any) => StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: theme.colors.background,
+    gap: 16,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: theme.colors.text,
+  },
+});

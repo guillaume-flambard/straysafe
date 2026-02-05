@@ -1,22 +1,19 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
-import { TamaguiProvider, PortalProvider } from 'tamagui';
-
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { LoadingOverlay } from '../components/LoadingOverlay';
 import { AuthProvider } from '../contexts/AuthContext';
 import { LoadingProvider } from '../contexts/LoadingContext';
-import { LoadingOverlay } from '../components/LoadingOverlay';
-import tamaguiConfig from '../tamagui.config';
+import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
 
 function AppContent() {
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useTheme();
 
   return (
-    <LoadingProvider>
-      <AuthProvider>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <NavigationThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <LoadingProvider>
+        <AuthProvider>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="location-selection" />
             <Stack.Screen name="(auth)" />
@@ -25,20 +22,17 @@ function AppContent() {
           </Stack>
           <StatusBar style="auto" />
           <LoadingOverlay />
-        </ThemeProvider>
-      </AuthProvider>
-    </LoadingProvider>
+        </AuthProvider>
+      </LoadingProvider>
+    </NavigationThemeProvider>
   );
 }
 
-export default function RootLayout() {
-  const colorScheme = useColorScheme();
 
+export default function RootLayout() {
   return (
-    <TamaguiProvider config={tamaguiConfig} defaultTheme={colorScheme || 'light'}>
-      <PortalProvider>
-        <AppContent />
-      </PortalProvider>
-    </TamaguiProvider>
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }

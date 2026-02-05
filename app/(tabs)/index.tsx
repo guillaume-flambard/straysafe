@@ -2,25 +2,35 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect } from 'expo-router';
 import { AlertTriangle, Filter, Grid, List, Plus, Search } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, Image } from 'react-native';
 import {
-  Avatar,
-  Button,
-  Card,
-  Input,
+  Image,
+  Modal,
   ScrollView,
-  Spinner,
+  StyleSheet,
   Text,
-  View,
-  XStack,
-  YStack
-} from 'tamagui';
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
+import { DogGridSkeleton, DogListSkeleton } from '../../components/Skeletons';
 import { useAuth } from '../../contexts/AuthContext';
-import { Database } from '../../lib/database.types';
 import { supabase } from '../../lib/supabase';
-import { DogListSkeleton, DogGridSkeleton } from '../../components/Skeletons';
 
-type Dog = Database['public']['Tables']['dogs']['Row'];
+type Dog = {
+  id: string;
+  name: string;
+  gender: 'male' | 'female' | 'unknown';
+  status: 'fostered' | 'available' | 'adopted' | 'injured' | 'missing' | 'hidden' | 'deceased';
+  birth_date: string | null;
+  sterilized: boolean;
+  location_id: string;
+  location_text: string | null;
+  rescue_date: string | null;
+  photo_url: string | null;
+  notes: string | null;
+  tags: string[];
+  created_at: string;
+};
 
 export default function DogsScreen() {
   const [dogs, setDogs] = useState<Dog[]>([]);
@@ -110,17 +120,17 @@ export default function DogsScreen() {
     switch (userProfile.role) {
       case 'viewer':
         // Viewers can only see available dogs (not hidden, sensitive, or deceased)
-        query = query.in('status', ['available', 'fostered', 'adopted', 'injured']);
+        query = query.in('status', ['available', 'fostered', 'adopted']);
         break;
         
       case 'volunteer':
-        // Volunteers can see dogs they're assigned to + available dogs
-        query = query.or(`rescuer_id.eq.${userProfile.id},foster_id.eq.${userProfile.id},status.in.(available,fostered,adopted,injured)`);
+        // Volunteers can ONLY see dogs they're assigned to (rescuer or foster)
+        query = query.or(`rescuer_id.eq.${userProfile.id},foster_id.eq.${userProfile.id}`);
         break;
         
       case 'vet':
-        // Vets can see dogs assigned to them + dogs needing medical attention
-        query = query.or(`vet_id.eq.${userProfile.id},status.in.(injured,available,fostered)`);
+        // Vets can see dogs assigned to them OR dogs needing medical attention
+        query = query.or(`vet_id.eq.${userProfile.id},status.eq.injured`);
         break;
         
       case 'admin':
@@ -169,13 +179,13 @@ export default function DogsScreen() {
 
   const getTagColor = (tag: string) => {
     switch (tag.toLowerCase()) {
-      case 'urgent': return { bg: '#fef2f2', text: '#dc2626' };
-      case 'puppy': return { bg: '#f0f9ff', text: '#0369a1' };
-      case 'senior': return { bg: '#fefce8', text: '#ca8a04' };
+      case 'urgent': return { bg: '#fecaca', text: '#dc2626' };
+      case 'puppy': return { bg: '#dbeafe', text: '#2563eb' };
+      case 'senior': return { bg: '#fef3c7', text: '#d97706' };
       case 'shy': return { bg: '#f3f4f6', text: '#6b7280' };
-      case 'friendly': return { bg: '#f0fdf4', text: '#16a34a' };
-      case 'medical': return { bg: '#fef2f2', text: '#dc2626' };
-      case 'special': return { bg: '#faf5ff', text: '#9333ea' };
+      case 'friendly': return { bg: '#d1fae5', text: '#059669' };
+      case 'medical': return { bg: '#fecaca', text: '#dc2626' };
+      case 'special': return { bg: '#e9d5ff', text: '#7c3aed' };
       default: return { bg: '#f3f4f6', text: '#6b7280' };
     }
   };
@@ -209,493 +219,277 @@ export default function DogsScreen() {
   const renderDogCard = (item: Dog) => {
     const isGridMode = viewMode === 'grid';
     
-    // Debug: Log the photo URL for each dog
-    if (item.photo_url) {
-      console.log(`Dog ${item.name} photo URL:`, item.photo_url);
-    }
-    
     // Choose image source - prioritize uploaded photo
     const imageSource = item.photo_url ? { uri: item.photo_url } : { uri: getDogImageUrl(item.id) };
     
-    return (
-      <Card
-        key={item.id}
-        elevate
-        size="$4"
-        bordered
-        animation="bouncy"
-        scale={0.9}
-        hoverStyle={{ scale: 0.925 }}
-        pressStyle={{ scale: 0.875 }}
-        onPress={() => router.push(`/dog/${item.id}` as any)}
-        backgroundColor="rgba(255, 255, 255, 0.95)"
-        borderColor="rgba(203, 213, 225, 0.6)"
-        marginBottom="$3"
-        padding="$4"
-        borderRadius={12}
-        shadowColor="rgba(0, 0, 0, 0.1)"
-        shadowOffset={{ width: 0, height: 4 }}
-        shadowOpacity={0.15}
-        shadowRadius={8}
-        elevation={6}
-        width={isGridMode ? "48%" : undefined}
-      >
-        {isGridMode ? (
-          // Grid layout (vertical)
-          <YStack gap="$3">
-            {/* Photo */}
-            <View position="relative">
-              <View
-                width="100%"
-                height={120}
-                borderRadius={8}
-                overflow="hidden"
-                backgroundColor="#f3f4f6"
-              >
-                <Image 
-                  source={imageSource}
-                  style={{ 
-                    width: '100%', 
-                    height: '100%', 
-                    borderRadius: 8 
-                  }}
-                  onError={(error) => {
-                    console.log(`Failed to load image for ${item.name}:`, item.photo_url, error.nativeEvent.error);
-                  }}
-                  onLoad={() => {
-                    console.log(`Successfully loaded image for ${item.name}`);
-                  }}
-                />
-              </View>
-              
-              {/* Status badge */}
-              <View
-                position="absolute"
-                top={8}
-                right={8}
-                backgroundColor={getStatusColor(item.status)}
-                paddingHorizontal="$2"
-                paddingVertical="$1"
-                borderRadius={6}
-              >
-                <Text fontSize="$1" color="white" fontWeight="700" textTransform="uppercase">
-                  {item.status}
-                </Text>
-              </View>
+    if (isGridMode) {
+      // Grid layout (vertical)
+      return (
+        <TouchableOpacity
+          key={item.id}
+          style={[styles.card, styles.gridCard]}
+          onPress={() => router.push(`/dog/${item.id}` as any)}
+        >
+          {/* Photo */}
+          <View style={styles.photoContainer}>
+            <Image 
+              source={imageSource}
+              style={styles.gridImage}
+              onError={(error) => {
+                console.log(`Failed to load image for ${item.name}:`, item.photo_url, error.nativeEvent.error);
+              }}
+            />
+            
+            {/* Status badge */}
+            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
+              <Text style={styles.statusText}>{item.status.toUpperCase()}</Text>
+            </View>
 
-              {/* Urgent/Priority indicators */}
-              {item.tags.includes('urgent') && (
-                <View
-                  position="absolute"
-                  top={8}
-                  left={8}
-                  backgroundColor="#dc2626"
-                  paddingHorizontal="$2"
-                  paddingVertical="$1"
-                  borderRadius={6}
-                >
-                  <XStack alignItems="center" gap="$1">
-                    <AlertTriangle size={12} color="white" />
-                    <Text fontSize="$1" color="white" fontWeight="700">
-                      URGENT
-                    </Text>
-                  </XStack>
-                </View>
+            {/* Urgent/Priority indicators */}
+            {item.tags.includes('urgent') && (
+              <View style={[styles.urgentBadge, { backgroundColor: '#ef4444' }]}>
+                <AlertTriangle size={12} color="white" />
+                <Text style={styles.urgentText}>URGENT</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Info */}
+          <View style={styles.infoContainer}>
+            <Text style={styles.dogName} numberOfLines={1}>{item.name}</Text>
+            
+            <View style={styles.dogDetails}>
+              <Text style={styles.dogDetailText}>
+                {item.gender === 'male' ? '♂️' : '♀️'} {item.gender}
+              </Text>
+              {item.birth_date && (
+                <Text style={styles.dogDetailText}>
+                  • {new Date().getFullYear() - new Date(item.birth_date).getFullYear()}y
+                </Text>
               )}
             </View>
 
-            {/* Info */}
-            <YStack gap="$2">
-              <Text fontSize="$4" fontWeight="700" color="#1e293b" numberOfLines={1}>
-                {item.name}
-              </Text>
-              
-              <XStack alignItems="center" gap="$2">
-                <Text fontSize="$2" color="#6b7280">
-                  {item.gender === 'male' ? '♂️' : '♀️'} {item.gender}
-                </Text>
-                {item.birth_date && (
-                  <Text fontSize="$2" color="#6b7280">
-                    • {new Date().getFullYear() - new Date(item.birth_date).getFullYear()}y
-                  </Text>
-                )}
-              </XStack>
-
-              {/* Tags */}
-              {item.tags && item.tags.length > 0 && (
-                <XStack gap="$1" flexWrap="wrap">
-                  {item.tags.slice(0, 3).map((tag, index) => {
-                    const tagColors = getTagColor(tag);
-                    return (
-                      <View
-                        key={index}
-                        backgroundColor={tagColors.bg}
-                        paddingHorizontal="$1.5"
-                        paddingVertical="$0.5"
-                        borderRadius={4}
-                      >
-                        <XStack alignItems="center" gap="$0.5">
-                          <Text fontSize="$1">{getTagIcon(tag)}</Text>
-                          <Text fontSize="$1" color={tagColors.text} fontWeight="600">
-                            {tag}
-                          </Text>
-                        </XStack>
-                      </View>
-                    );
-                  })}
-                  {item.tags.length > 3 && (
+            {/* Tags */}
+            {item.tags && item.tags.length > 0 && (
+              <View style={styles.tagsContainer}>
+                {item.tags.slice(0, 3).map((tag, index) => {
+                  const tagColors = getTagColor(tag);
+                  return (
                     <View
-                      backgroundColor="#f3f4f6"
-                      paddingHorizontal="$1.5"
-                      paddingVertical="$0.5"
-                      borderRadius={4}
+                      key={index}
+                      style={[styles.tag, { backgroundColor: tagColors.bg }]}
                     >
-                      <Text fontSize="$1" color="#6b7280" fontWeight="600">
-                        +{item.tags.length - 3}
+                      <Text style={[styles.tagText, { color: tagColors.text }]}>
+                        {getTagIcon(tag)} {tag}
                       </Text>
                     </View>
-                  )}
-                </XStack>
-              )}
-            </YStack>
-          </YStack>
-        ) : (
-          // List layout (horizontal)
-          <XStack alignItems="center" gap="$3">
-            {/* Photo */}
-            <View position="relative">
-              <View 
-                width={60} 
-                height={60} 
-                borderRadius={30} 
-                overflow="hidden"
-                backgroundColor="#f3f4f6"
-              >
-                <Image 
-                  source={imageSource}
-                  style={{ 
-                    width: '100%', 
-                    height: '100%'
-                  }}
-                  onError={(error) => {
-                    console.log(`Failed to load image for ${item.name}:`, item.photo_url, error.nativeEvent.error);
-                  }}
-                  onLoad={() => {
-                    console.log(`Successfully loaded image for ${item.name}`);
-                  }}
-                />
+                  );
+                })}
+                {item.tags.length > 3 && (
+                  <View style={[styles.tag, { backgroundColor: '#f3f4f6' }]}>
+                    <Text style={[styles.tagText, { color: '#6b7280' }]}>
+                      +{item.tags.length - 3}
+                    </Text>
+                  </View>
+                )}
               </View>
-              
-              {/* Priority indicator */}
-              {item.tags.includes('urgent') && (
-                <View
-                  position="absolute"
-                  top={-2}
-                  right={-2}
-                  backgroundColor="#dc2626"
-                  borderRadius={10}
-                  width={20}
-                  height={20}
-                  justifyContent="center"
-                  alignItems="center"
-                >
-                  <AlertTriangle size={12} color="white" />
-                </View>
-              )}
+            )}
+          </View>
+        </TouchableOpacity>
+      );
+    } else {
+      // List layout (horizontal)
+      return (
+        <TouchableOpacity
+          key={item.id}
+          style={[styles.card, styles.listCard]}
+          onPress={() => router.push(`/dog/${item.id}` as any)}
+        >
+          {/* Photo */}
+          <View style={styles.photoContainer}>
+            <Image 
+              source={imageSource}
+              style={styles.listImage}
+            />
+            
+            {/* Priority indicator */}
+            {item.tags.includes('urgent') && (
+              <View style={[styles.priorityIndicator, { backgroundColor: '#ef4444' }]}>
+                <AlertTriangle size={12} color="white" />
+              </View>
+            )}
+          </View>
+          
+          {/* Main content */}
+          <View style={styles.listContent}>
+            <View style={styles.listHeader}>
+              <Text style={styles.listDogName} numberOfLines={1}>{item.name}</Text>
+              <View style={[styles.listStatusBadge, { backgroundColor: getStatusColor(item.status) }]}>
+                <Text style={styles.listStatusText}>{item.status}</Text>
+              </View>
             </View>
             
-            {/* Main content */}
-            <YStack flex={1} gap="$1">
-              <XStack alignItems="center" justifyContent="space-between">
-                <Text fontSize="$5" fontWeight="700" color="#1e293b" numberOfLines={1} flex={1}>
-                  {item.name}
+            <View style={styles.listDetails}>
+              <Text style={styles.listDetailText}>
+                {item.gender === 'male' ? '♂️' : '♀️'} {item.gender}
+              </Text>
+              {item.birth_date && (
+                <Text style={styles.listDetailText}>
+                  • {new Date().getFullYear() - new Date(item.birth_date).getFullYear()}y
                 </Text>
-                <View
-                  backgroundColor={getStatusColor(item.status)}
-                  paddingHorizontal="$2"
-                  paddingVertical="$1"
-                  borderRadius={6}
-                >
-                  <Text fontSize="$2" color="white" fontWeight="600">
-                    {item.status}
-                  </Text>
-                </View>
-              </XStack>
-              
-              <XStack alignItems="center" gap="$2">
-                <Text fontSize="$3" color="#6b7280">
-                  {item.gender === 'male' ? '♂️' : '♀️'} {item.gender}
-                </Text>
-                {item.birth_date && (
-                  <Text fontSize="$3" color="#6b7280">
-                    • {new Date().getFullYear() - new Date(item.birth_date).getFullYear()}y
-                  </Text>
-                )}
-                {item.sterilized && (
-                  <XStack alignItems="center" gap="$1">
-                    <Text fontSize="$3" color="#059669">• ✅ Sterilized</Text>
-                  </XStack>
-                )}
-              </XStack>
+              )}
+              {item.sterilized && (
+                <Text style={[styles.listDetailText, { color: '#059669' }]}>• ✅ Sterilized</Text>
+              )}
+            </View>
 
-              {/* Tags */}
-              {item.tags && item.tags.length > 0 && (
-                <XStack gap="$1" flexWrap="wrap" marginTop="$1">
-                  {item.tags.slice(0, 4).map((tag, index) => {
-                    const tagColors = getTagColor(tag);
-                    return (
-                      <View
-                        key={index}
-                        backgroundColor={tagColors.bg}
-                        paddingHorizontal="$1.5"
-                        paddingVertical="$0.5"
-                        borderRadius={4}
-                      >
-                        <XStack alignItems="center" gap="$0.5">
-                          <Text fontSize="$1">{getTagIcon(tag)}</Text>
-                          <Text fontSize="$1" color={tagColors.text} fontWeight="600">
-                            {tag}
-                          </Text>
-                        </XStack>
-                      </View>
-                    );
-                  })}
-                  {item.tags.length > 4 && (
+            {/* Tags */}
+            {item.tags && item.tags.length > 0 && (
+              <View style={styles.listTagsContainer}>
+                {item.tags.slice(0, 4).map((tag, index) => {
+                  const tagColors = getTagColor(tag);
+                  return (
                     <View
-                      backgroundColor="#f3f4f6"
-                      paddingHorizontal="$1.5"
-                      paddingVertical="$0.5"
-                      borderRadius={4}
+                      key={index}
+                      style={[styles.listTag, { backgroundColor: tagColors.bg }]}
                     >
-                      <Text fontSize="$1" color="#6b7280" fontWeight="600">
-                        +{item.tags.length - 4}
+                      <Text style={[styles.listTagText, { color: tagColors.text }]}>
+                        {getTagIcon(tag)} {tag}
                       </Text>
                     </View>
-                  )}
-                </XStack>
-              )}
+                  );
+                })}
+                {item.tags.length > 4 && (
+                  <View style={[styles.listTag, { backgroundColor: '#f3f4f6' }]}>
+                    <Text style={[styles.listTagText, { color: '#6b7280' }]}>
+                      +{item.tags.length - 4}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
 
-              {/* Location */}
-              {item.location_text && (
-                <Text fontSize="$2" color="#6b7280" marginTop="$1">
-                  📍 {item.location_text}
-                </Text>
-              )}
-            </YStack>
-          </XStack>
-        )}
-      </Card>
-    );
+            {/* Location */}
+            {item.location_text && (
+              <Text style={styles.locationText}>📍 {item.location_text}</Text>
+            )}
+          </View>
+        </TouchableOpacity>
+      );
+    }
   };
 
   if (loading) {
     return (
-      <YStack flex={1} backgroundColor="$background">
+      <View style={styles.container}>
         {/* Header */}
-        <YStack
-          paddingHorizontal="$6"
-          paddingVertical="$4"
-          paddingTop="$12"
-          backgroundColor="$backgroundStrong"
-          borderBottomLeftRadius="$glass"
-          borderBottomRightRadius="$glass"
-          borderBottomWidth={1}
-          borderBottomColor="$borderColor"
-          shadowColor="$shadowColor"
-          shadowOffset={{ width: 0, height: 4 }}
-          shadowOpacity={0.15}
-          shadowRadius={12}
-          elevation={8}
-          gap="$4"
-        >
-          <YStack alignItems="center" marginBottom="$3">
-            <Text fontSize="$8" fontWeight="bold" color="$gray12" textAlign="center">
-              Dogs in {selectedZone ? getZoneDisplayName(selectedZone) : 'Unknown Location'}
-            </Text>
-            <Text fontSize="$4" color="#6b7280" textAlign="center">
-              Loading dogs...
-            </Text>
-          </YStack>
-        </YStack>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>
+            Dogs in {selectedZone ? getZoneDisplayName(selectedZone) : 'Unknown Location'}
+          </Text>
+          <Text style={styles.headerSubtitle}>Loading dogs...</Text>
+        </View>
         
         {/* Skeleton based on view mode */}
         {viewMode === 'grid' ? <DogGridSkeleton /> : <DogListSkeleton />}
-      </YStack>
+      </View>
     );
   }
 
   return (
-    <YStack flex={1} backgroundColor="$background">
-      {/* Glassmorphism Header */}
-      <YStack
-        paddingHorizontal="$6"
-        paddingVertical="$4"
-        paddingTop="$12"
-        backgroundColor="$backgroundStrong"
-        borderBottomLeftRadius="$glass"
-        borderBottomRightRadius="$glass"
-        borderBottomWidth={1}
-        borderBottomColor="$borderColor"
-        shadowColor="$shadowColor"
-        shadowOffset={{ width: 0, height: 4 }}
-        shadowOpacity={0.15}
-        shadowRadius={12}
-        elevation={8}
-        gap="$4"
-      >
-        {/* Title */}
-        <YStack alignItems="center" marginBottom="$3">
-          <Text fontSize="$8" fontWeight="bold" color="$gray12" textAlign="center">
-            Dogs in {selectedZone ? getZoneDisplayName(selectedZone) : 'Unknown Location'}
-          </Text>
-          <Text fontSize="$4" color="#6b7280" textAlign="center">
-            {filteredDogs.length} {filteredDogs.length === 1 ? 'dog' : 'dogs'} found
-          </Text>
-        </YStack>
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>
+          Dogs in {selectedZone ? getZoneDisplayName(selectedZone) : 'Unknown Location'}
+        </Text>
+        <Text style={styles.headerSubtitle}>
+          {filteredDogs.length} {filteredDogs.length === 1 ? 'dog' : 'dogs'} found
+        </Text>
         
         {/* Controls Row */}
-        <XStack justifyContent="space-between" alignItems="center">
+        <View style={styles.controlsRow}>
           {/* View toggle */}
-          <XStack backgroundColor="rgba(255, 255, 255, 0.9)" borderRadius={8} padding="$1" gap="$1">
-            <Button
-              size="$3"
-              backgroundColor={viewMode === 'list' ? "#3b82f6" : "transparent"}
-              color={viewMode === 'list' ? "white" : "#6b7280"}
-              borderRadius={6}
+          <View style={styles.viewToggle}>
+            <TouchableOpacity
+              style={[styles.toggleButton, viewMode === 'list' && styles.toggleButtonActive]}
               onPress={() => setViewMode('list')}
-              icon={List}
-              scaleIcon={0.9}
-            />
-            <Button
-              size="$3"
-              backgroundColor={viewMode === 'grid' ? "#3b82f6" : "transparent"}
-              color={viewMode === 'grid' ? "white" : "#6b7280"}
-              borderRadius={6}
+            >
+              <List size={20} color={viewMode === 'list' ? 'white' : '#6b7280'} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.toggleButton, viewMode === 'grid' && styles.toggleButtonActive]}
               onPress={() => setViewMode('grid')}
-              icon={Grid}
-              scaleIcon={0.9}
-            />
-          </XStack>
+            >
+              <Grid size={20} color={viewMode === 'grid' ? 'white' : '#6b7280'} />
+            </TouchableOpacity>
+          </View>
           
-          <Button
-            icon={Plus}
-            size="$4"
-            variant="outlined"
-            backgroundColor="#3b82f6"
-            borderColor="#3b82f6"
-            color="white"
-            borderRadius="$button"
+          <TouchableOpacity
+            style={styles.addButton}
             onPress={() => router.push('/add-dog')}
-            hoverStyle={{ backgroundColor: '$blue11' }}
-            pressStyle={{ backgroundColor: '$blue9' }}
           >
-            Add Dog
-          </Button>
-        </XStack>
+            <Plus size={20} color="white" />
+            <Text style={styles.addButtonText}>Add Dog</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Search and Filter */}
-        <XStack gap="$3" alignItems="center">
-          <XStack 
-            flex={1} 
-            alignItems="center" 
-            backgroundColor="rgba(255, 255, 255, 0.9)" 
-            borderColor="rgba(203, 213, 225, 0.6)" 
-            borderRadius={12} 
-            borderWidth={1} 
-            paddingHorizontal="$3"
-            shadowColor="rgba(0, 0, 0, 0.1)"
-            shadowOffset={{ width: 0, height: 2 }}
-            shadowOpacity={0.1}
-            shadowRadius={4}
-            elevation={2}
-          >
+        <View style={styles.searchFilterRow}>
+          <View style={styles.searchContainer}>
             <Search size={16} color="#6b7280" />
-            <Input
-              flex={1}
-              size="$4"
+            <TextInput
+              style={styles.searchInput}
               placeholder="Search dogs..."
               value={searchQuery}
               onChangeText={setSearchQuery}
-              backgroundColor="transparent"
-              borderWidth={0}
-              fontSize="$3"
-              paddingHorizontal="$2"
             />
-          </XStack>
-          <Button
-            size="$4"
-            variant="outlined"
-            backgroundColor="rgba(255, 255, 255, 0.9)"
-            borderColor="rgba(203, 213, 225, 0.6)"
-            color="#6b7280"
-            borderRadius={12}
+          </View>
+          <TouchableOpacity
+            style={styles.filterButton}
             onPress={() => setFilterOpen(true)}
-            icon={Filter}
-            shadowColor="rgba(0, 0, 0, 0.1)"
-            shadowOffset={{ width: 0, height: 2 }}
-            shadowOpacity={0.1}
-            shadowRadius={4}
-            elevation={2}
-          />
-        </XStack>
-      </YStack>
+          >
+            <Filter size={20} color="#6b7280" />
+          </TouchableOpacity>
+        </View>
+      </View>
       
       <ScrollView
-        flex={1}
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
       >
         {filteredDogs.length > 0 ? (
           viewMode === 'grid' ? (
-            <XStack flexWrap="wrap" justifyContent="space-between">
+            <View style={styles.gridContainer}>
               {filteredDogs.map(renderDogCard)}
-            </XStack>
+            </View>
           ) : (
-            <YStack gap="$3">
+            <View style={styles.listContainer}>
               {filteredDogs.map(renderDogCard)}
-            </YStack>
+            </View>
           )
         ) : (
-          <Card
-            elevate
-            size="$4"
-            bordered
-            backgroundColor="rgba(255, 255, 255, 0.95)"
-            borderColor="rgba(203, 213, 225, 0.6)"
-            padding="$8"
-            marginTop="$8"
-            alignItems="center"
-            borderRadius={12}
-            shadowColor="rgba(0, 0, 0, 0.1)"
-            shadowOffset={{ width: 0, height: 4 }}
-            shadowOpacity={0.15}
-            shadowRadius={8}
-            elevation={6}
-          >
-            <Text fontSize="$6" fontWeight="600" color="#6b7280" textAlign="center">
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateTitle}>
               {dogs.length === 0 ? '🐕 No dogs found' : '🔍 No dogs match your filters'}
             </Text>
-            <Text fontSize="$4" color="#6b7280" textAlign="center" marginTop="$2" lineHeight="$1">
+            <Text style={styles.emptyStateSubtitle}>
               {dogs.length === 0 ? 'Add your first dog to get started with rescue operations' : 'Try adjusting your search terms or filters'}
             </Text>
             {dogs.length > 0 && (
-              <Button
-                size="$3"
-                backgroundColor="transparent"
-                borderColor="#3b82f6"
-                color="#3b82f6"
-                borderRadius={8}
-                marginTop="$4"
+              <TouchableOpacity
+                style={styles.clearButton}
                 onPress={() => {
                   setSearchQuery('');
                   setStatusFilter('all');
                   setGenderFilter('all');
                 }}
               >
-                Clear Filters
-              </Button>
+                <Text style={styles.clearButtonText}>Clear Filters</Text>
+              </TouchableOpacity>
             )}
-          </Card>
+          </View>
         )}
       </ScrollView>
 
@@ -706,92 +500,455 @@ export default function DogsScreen() {
         transparent={true}
         onRequestClose={() => setFilterOpen(false)}
       >
-        <View flex={1} backgroundColor="rgba(0,0,0,0.5)" justifyContent="flex-end">
-          <Card
-            backgroundColor="$background"
-            borderTopLeftRadius="$6"
-            borderTopRightRadius="$6"
-            padding="$4"
-            gap="$4"
-            minHeight={400}
-          >
-            <Text fontSize="$6" fontWeight="bold" color="$gray12" textAlign="center">
-              Filter Dogs
-            </Text>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Filter Dogs</Text>
             
             {/* Status Filter */}
-            <YStack gap="$2">
-              <Text fontSize="$4" fontWeight="600" color="#6b7280">Status</Text>
-              <XStack gap="$2" flexWrap="wrap">
+            <View style={styles.filterSection}>
+              <Text style={styles.filterLabel}>Status</Text>
+              <View style={styles.filterButtons}>
                 {['all', 'available', 'fostered', 'adopted', 'injured', 'missing'].map((status) => (
-                  <Button
+                  <TouchableOpacity
                     key={status}
-                    size="$3"
-                    variant="outlined"
-                    backgroundColor={statusFilter === status ? "#3b82f6" : "transparent"}
-                    borderColor="#3b82f6"
-                    color={statusFilter === status ? "white" : "#3b82f6"}
+                    style={[
+                      styles.modalFilterButton,
+                      statusFilter === status && styles.modalFilterButtonActive
+                    ]}
                     onPress={() => setStatusFilter(status)}
-                    marginBottom="$2"
                   >
-                    {status === 'all' ? 'All' : status.charAt(0).toUpperCase() + status.slice(1)}
-                  </Button>
+                    <Text style={[
+                      styles.modalFilterButtonText,
+                      statusFilter === status && styles.modalFilterButtonTextActive
+                    ]}>
+                      {status === 'all' ? 'All' : status.charAt(0).toUpperCase() + status.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
                 ))}
-              </XStack>
-            </YStack>
+              </View>
+            </View>
 
             {/* Gender Filter */}
-            <YStack gap="$2">
-              <Text fontSize="$4" fontWeight="600" color="#6b7280">Gender</Text>
-              <XStack gap="$2">
+            <View style={styles.filterSection}>
+              <Text style={styles.filterLabel}>Gender</Text>
+              <View style={styles.filterButtons}>
                 {['all', 'male', 'female'].map((gender) => (
-                  <Button
+                  <TouchableOpacity
                     key={gender}
-                    size="$3"
-                    variant="outlined"
-                    backgroundColor={genderFilter === gender ? "#3b82f6" : "transparent"}
-                    borderColor="#3b82f6"
-                    color={genderFilter === gender ? "white" : "#3b82f6"}
+                    style={[
+                      styles.modalFilterButton,
+                      genderFilter === gender && styles.modalFilterButtonActive
+                    ]}
                     onPress={() => setGenderFilter(gender)}
-                    flex={1}
                   >
-                    {gender === 'all' ? 'All' : gender.charAt(0).toUpperCase() + gender.slice(1)}
-                  </Button>
+                    <Text style={[
+                      styles.modalFilterButtonText,
+                      genderFilter === gender && styles.modalFilterButtonTextActive
+                    ]}>
+                      {gender === 'all' ? 'All' : gender.charAt(0).toUpperCase() + gender.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
                 ))}
-              </XStack>
-            </YStack>
+              </View>
+            </View>
 
             {/* Reset and Close */}
-            <XStack gap="$3" marginTop="$4">
-              <Button
-                flex={1}
-                size="$4"
-                variant="outlined"
-                backgroundColor="transparent"
-                borderColor="$gray8"
-                color="#6b7280"
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.resetButton}
                 onPress={() => {
                   setStatusFilter('all');
                   setGenderFilter('all');
                   setSearchQuery('');
                 }}
               >
-                Reset All
-              </Button>
-              <Button
-                flex={1}
-                size="$4"
-                backgroundColor="#3b82f6"
-                borderColor="#3b82f6"
-                color="white"
+                <Text style={styles.resetButtonText}>Reset All</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.applyButton}
                 onPress={() => setFilterOpen(false)}
               >
-                Apply Filters
-              </Button>
-            </XStack>
-          </Card>
+                <Text style={styles.applyButtonText}>Apply Filters</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
       </Modal>
-    </YStack>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  header: {
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingTop: 60,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#1f2937',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  headerSubtitle: {
+    fontSize: 16,
+    color: '#6b7280',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  viewToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 8,
+    padding: 2,
+  },
+  toggleButton: {
+    padding: 8,
+    borderRadius: 6,
+  },
+  toggleButtonActive: {
+    backgroundColor: '#3b82f6',
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#3b82f6',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  addButtonText: {
+    color: 'white',
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  searchFilterRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  searchContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    fontSize: 14,
+  },
+  filterButton: {
+    padding: 12,
+    backgroundColor: '#f3f4f6',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 120,
+  },
+  gridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  listContainer: {
+    gap: 12,
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  gridCard: {
+    width: '48%',
+    marginBottom: 12,
+  },
+  listCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    marginBottom: 12,
+  },
+  photoContainer: {
+    position: 'relative',
+  },
+  gridImage: {
+    width: '100%',
+    height: 120,
+    borderRadius: 8,
+  },
+  listImage: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+  },
+  statusBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  statusText: {
+    fontSize: 10,
+    color: 'white',
+    fontWeight: '700',
+  },
+  urgentBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  urgentText: {
+    fontSize: 10,
+    color: 'white',
+    fontWeight: '700',
+  },
+  priorityIndicator: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  infoContainer: {
+    padding: 12,
+  },
+  dogName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginBottom: 4,
+  },
+  dogDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  dogDetailText: {
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  tagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  tag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  tagText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  listContent: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  listDogName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1f2937',
+    flex: 1,
+  },
+  listStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  listStatusText: {
+    fontSize: 12,
+    color: 'white',
+    fontWeight: '600',
+  },
+  listDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  listDetailText: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  listTagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginBottom: 4,
+  },
+  listTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  listTagText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  locationText: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 4,
+  },
+  emptyState: {
+    alignItems: 'center',
+    padding: 32,
+    marginTop: 32,
+  },
+  emptyStateTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#1f2937',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  emptyStateSubtitle: {
+    fontSize: 14,
+    color: '#6b7280',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  clearButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#3b82f6',
+    borderRadius: 8,
+  },
+  clearButtonText: {
+    color: '#3b82f6',
+    fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    minHeight: 400,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#1f2937',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  filterSection: {
+    marginBottom: 24,
+  },
+  filterLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1f2937',
+    marginBottom: 12,
+  },
+  filterButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  modalFilterButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#3b82f6',
+    borderRadius: 20,
+  },
+  modalFilterButtonActive: {
+    backgroundColor: '#3b82f6',
+  },
+  modalFilterButtonText: {
+    color: '#3b82f6',
+    fontWeight: '600',
+  },
+  modalFilterButtonTextActive: {
+    color: 'white',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 32,
+  },
+  resetButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: '#9ca3af',
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  resetButtonText: {
+    color: '#6b7280',
+    fontWeight: '600',
+  },
+  applyButton: {
+    flex: 1,
+    paddingVertical: 12,
+    backgroundColor: '#3b82f6',
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  applyButtonText: {
+    color: 'white',
+    fontWeight: '600',
+  },
+});

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Alert } from 'react-native';
+import { useColorScheme } from '../../hooks/useColorScheme';
 import {
   YStack,
   XStack,
@@ -28,6 +29,16 @@ export default function CalendarScreen() {
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const { userProfile } = useAuth();
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  
+  const colors = {
+    text: isDark ? '#ffffff' : '#1a1a1a',
+    textMuted: isDark ? '#d1d5db' : '#6b7280',
+    background: isDark ? '#1a1a1a' : '#ffffff',
+    backgroundStrong: isDark ? '#2a2a2a' : '#f8f9fa',
+    border: isDark ? '#374151' : '#e5e7eb'
+  };
 
   useEffect(() => {
     if (userProfile) {
@@ -127,12 +138,12 @@ export default function CalendarScreen() {
       scale={1}
       hoverStyle={{ scale: 1.02 }}
       pressStyle={{ scale: 0.98 }}
-      backgroundColor="rgba(255, 255, 255, 0.95)"
-      borderColor="rgba(203, 213, 225, 0.6)"
+      backgroundColor="$backgroundStrong"
+      borderColor="$borderColor"
       marginBottom="$3"
       padding="$5"
       borderRadius={16}
-      shadowColor="rgba(0, 0, 0, 0.1)"
+      shadowColor="$shadowColor"
       shadowOffset={{ width: 0, height: 4 }}
       shadowOpacity={0.15}
       shadowRadius={8}
@@ -177,8 +188,8 @@ export default function CalendarScreen() {
         {/* Date */}
         <YStack alignItems="flex-end">
           <XStack alignItems="center" gap="$1">
-            <Clock size={14} color="#6b7280" />
-            <Text fontSize="$2" color="#6b7280" fontWeight="600">
+            <Clock size={14} color={colors.textMuted} />
+            <Text fontSize="$2" color={colors.textMuted} fontWeight="600">
               {formatDate(event.date)}
             </Text>
           </XStack>
@@ -186,15 +197,15 @@ export default function CalendarScreen() {
       </XStack>
       
       {/* Title */}
-      <Text fontSize="$5" fontWeight="700" color="#1e293b" marginBottom="$2" lineHeight="$2">
+      <Text fontSize="$5" fontWeight="700" color={colors.text} marginBottom="$2" lineHeight="$2">
         {event.title}
       </Text>
       
       {/* Dog Name */}
       {event.dog_name && (
         <XStack alignItems="center" gap="$2" marginBottom="$2">
-          <User size={14} color="#6b7280" />
-          <Text fontSize="$3" color="#6b7280" fontWeight="600">
+          <User size={14} color={colors.textMuted} />
+          <Text fontSize="$3" color={colors.textMuted} fontWeight="600">
             Dog: {event.dog_name}
           </Text>
         </XStack>
@@ -246,7 +257,7 @@ export default function CalendarScreen() {
       >
         <XStack justifyContent="space-between" alignItems="center">
           <YStack flex={1}>
-            <Text fontSize="$8" fontWeight="bold" color="$gray12">
+            <Text fontSize="$8" fontWeight="bold" color="$color12">
               Calendar
             </Text>
             <Text fontSize="$4" color="#6b7280">
@@ -337,12 +348,12 @@ export default function CalendarScreen() {
               elevate
               size="$4"
               bordered
-              backgroundColor="rgba(255, 255, 255, 0.95)"
-              borderColor="rgba(203, 213, 225, 0.6)"
+              backgroundColor="$backgroundStrong"
+              borderColor="$borderColor"
               padding="$8"
               alignItems="center"
               borderRadius={16}
-              shadowColor="rgba(0, 0, 0, 0.1)"
+              shadowColor="$shadowColor"
               shadowOffset={{ width: 0, height: 4 }}
               shadowOpacity={0.15}
               shadowRadius={8}
@@ -352,7 +363,7 @@ export default function CalendarScreen() {
               <Text fontSize="$5" fontWeight="600" color="#6b7280" textAlign="center">
                 No upcoming events
               </Text>
-              <Text fontSize="$3" color="$color10" textAlign="center" marginTop="$2" lineHeight="$1">
+              <Text fontSize="$3" color="$color12" textAlign="center" marginTop="$2" lineHeight="$1">
                 {canManageEvents ? 'Add your first event by visiting a dog\'s profile!' : 'Check back later for updates'}
               </Text>
             </Card>

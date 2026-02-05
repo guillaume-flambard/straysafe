@@ -84,7 +84,7 @@ export default function TimelineEventModal({
         description: description.trim() || null,
         event_type: eventType,
         privacy_level: privacyLevel,
-        created_by: userProfile.id,
+        user_id: userProfile.id,
       });
 
       if (error) {

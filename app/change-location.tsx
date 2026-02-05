@@ -1,345 +1,267 @@
 import React, { useState, useEffect } from 'react';
-import { Alert } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
-import {
-  YStack,
-  XStack,
-  Text,
-  Card,
-  Button,
-  ScrollView,
-  View,
-} from 'tamagui';
+import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Button, Card, Text } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { supabase } from '../lib/supabase';
 import { router } from 'expo-router';
-import { ArrowLeft, MapPin, Check } from 'lucide-react-native';
+import { ArrowLeft, MapPin, ChevronRight } from 'lucide-react-native';
 
 type Location = {
-  id: string
-  name: string
-  country: string
-}
+  id: string;
+  name: string;
+  country: string;
+};
 
 export default function ChangeLocationScreen() {
   const [locations, setLocations] = useState<Location[]>([]);
-  const [selectedCountry, setSelectedCountry] = useState('');
-  const [selectedLocation, setSelectedLocation] = useState('');
-  const [countries, setCountries] = useState<string[]>([]);
-  const [availableLocations, setAvailableLocations] = useState<Location[]>([]);
-  const [loading, setLoading] = useState(false);
-  const { userProfile, user } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [selectedLocationId, setSelectedLocationId] = useState<string>('');
+  const { userProfile, refreshUserProfile } = useAuth();
+  const { theme } = useTheme();
+  
+  const styles = createStyles(theme);
 
   useEffect(() => {
     fetchLocations();
-  }, []);
-
-  useEffect(() => {
-    if (userProfile) {
-      setSelectedLocation(userProfile.location_id);
-      // Find the country for the current user's location
-      const userLocation = locations.find(loc => loc.id === userProfile.location_id);
-      if (userLocation) {
-        setSelectedCountry(userLocation.country);
-      }
+    if (userProfile?.location_id) {
+      setSelectedLocationId(userProfile.location_id);
     }
-  }, [userProfile, locations]);
+  }, [userProfile]);
 
   const fetchLocations = async () => {
-    const { data, error } = await supabase
-      .from('locations')
-      .select('*')
-      .order('country, name');
-    
-    if (error) {
-      console.error('Error fetching locations:', error);
-    } else {
-      const allLocations = data || [];
-      setLocations(allLocations);
-      
-      // Extract unique countries
-      const uniqueCountries = [...new Set(allLocations.map(loc => loc.country))].sort();
-      setCountries(uniqueCountries);
-      
-      // If user has a location, set the country and available locations
-      if (userProfile?.location_id) {
-        const userLocation = allLocations.find(loc => loc.id === userProfile.location_id);
-        if (userLocation) {
-          setSelectedCountry(userLocation.country);
-          const countryLocations = allLocations.filter(loc => loc.country === userLocation.country);
-          setAvailableLocations(countryLocations);
-        }
+    try {
+      const { data, error } = await supabase
+        .from('locations')
+        .select('*')
+        .order('country, name');
+
+      if (error) {
+        console.error('Error fetching locations:', error);
+        Alert.alert('Error', 'Failed to load locations');
+      } else {
+        setLocations(data || []);
       }
+    } catch (error) {
+      console.error('Error:', error);
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Update available locations when country changes
-  useEffect(() => {
-    if (selectedCountry) {
-      const countryLocations = locations.filter(loc => loc.country === selectedCountry);
-      setAvailableLocations(countryLocations);
-      if (countryLocations.length > 0 && !countryLocations.find(loc => loc.id === selectedLocation)) {
-        setSelectedLocation(countryLocations[0].id);
-      }
-    }
-  }, [selectedCountry, locations]);
-
-  const updateUserLocation = async () => {
-    if (!selectedLocation || !user) {
-      Alert.alert('Error', 'Please select a location');
+  const handleLocationChange = async () => {
+    if (!selectedLocationId || selectedLocationId === userProfile?.location_id) {
+      router.back();
       return;
     }
 
-    setLoading(true);
-    
-    const { error } = await supabase
-      .from('users')
-      .update({ location_id: selectedLocation })
-      .eq('id', user.id);
+    try {
+      setLoading(true);
+      
+      const { error } = await supabase
+        .from('user_profiles')
+        .update({ location_id: selectedLocationId })
+        .eq('id', userProfile?.id);
 
-    if (error) {
-      Alert.alert('Error', 'Failed to update location');
-      console.error('Error updating location:', error);
-    } else {
-      Alert.alert('Success', 'Location updated successfully!', [
-        { text: 'OK', onPress: () => router.back() }
-      ]);
+      if (error) {
+        console.error('Error updating location:', error);
+        Alert.alert('Error', 'Failed to update location');
+      } else {
+        await refreshUserProfile();
+        Alert.alert(
+          'Success',
+          'Location updated successfully!',
+          [{ text: 'OK', onPress: () => router.back() }]
+        );
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setLoading(false);
     }
-    
-    setLoading(false);
   };
 
-  const currentLocationName = locations.find(loc => loc.id === userProfile?.location_id);
-  const selectedLocationName = availableLocations.find(loc => loc.id === selectedLocation);
+  const selectedLocation = locations.find(loc => loc.id === selectedLocationId);
 
   return (
-    <YStack flex={1} backgroundColor="$background">
+    <View style={styles.container}>
       {/* Header */}
-      <YStack
-        paddingHorizontal="$6"
-        paddingVertical="$4"
-        paddingTop="$12"
-        backgroundColor="$backgroundStrong"
-        borderBottomLeftRadius="$glass"
-        borderBottomRightRadius="$glass"
-        borderBottomWidth={1}
-        borderBottomColor="$borderColor"
-        shadowColor="$shadowColor"
-        shadowOffset={{ width: 0, height: 4 }}
-        shadowOpacity={0.15}
-        shadowRadius={12}
-        elevation={8}
-        gap="$4"
-      >
-        <XStack alignItems="center" gap="$3">
-          <Button
-            size="$3"
-            variant="outlined"
-            backgroundColor="rgba(255, 255, 255, 0.9)"
-            borderColor="rgba(203, 213, 225, 0.6)"
-            color="#6b7280"
-            borderRadius={8}
+      <View style={styles.header}>
+        <View style={styles.headerContent}>
+          <TouchableOpacity
+            style={styles.backButton}
             onPress={() => router.back()}
-            icon={ArrowLeft}
-          />
-          <Text fontSize="$7" fontWeight="bold" color="$gray12" flex={1}>
+          >
+            <ArrowLeft size={16} color={theme.colors.text} />
+          </TouchableOpacity>
+          <Text variant="heading" style={styles.title}>
             Change Location
           </Text>
-        </XStack>
+        </View>
         
-        <Text fontSize="$3" color="#64748b" textAlign="center">
-          Switch to see dogs from a different region
+        <Text color="secondary" style={styles.subtitle}>
+          Select your rescue location
         </Text>
-      </YStack>
-      
+      </View>
+
       <ScrollView
-        flex={1}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
       >
-        {/* Current Location */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          marginBottom="$6"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$3">
-            <View
-              backgroundColor="#10b981"
-              borderRadius={8}
-              padding="$2"
-            >
-              <Check size={16} color="white" />
-            </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Current Location
-            </Text>
-          </XStack>
-          
-          <View
-            backgroundColor="rgba(16, 185, 129, 0.1)"
-            borderColor="#10b981"
-            borderWidth={1}
-            padding="$4"
-            borderRadius={8}
+        {locations.map((location) => (
+          <TouchableOpacity
+            key={location.id}
+            onPress={() => setSelectedLocationId(location.id)}
           >
-            <XStack alignItems="center" gap="$2">
-              <MapPin size={16} color="#10b981" />
-              <Text fontSize="$4" color="#065f46" fontWeight="600">
-                {currentLocationName ? `${currentLocationName.name}, ${currentLocationName.country}` : 'Not set'}
-              </Text>
-            </XStack>
-          </View>
-        </Card>
-
-        {/* Change Location */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$4">
-            <View
-              backgroundColor="#3b82f6"
-              borderRadius={8}
-              padding="$2"
-            >
-              <MapPin size={16} color="white" />
-            </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Select New Location
-            </Text>
-          </XStack>
-          
-          {/* Country Selection */}
-          <YStack gap="$3" marginBottom="$4">
-            <Text fontSize="$3" color="#6b7280" fontWeight="600">
-              🌍 Country
-            </Text>
-            <View
-              borderWidth={1}
-              borderColor="rgba(203, 213, 225, 0.6)"
-              borderRadius={8}
-              backgroundColor="rgba(255, 255, 255, 0.9)"
-              shadowColor="rgba(0, 0, 0, 0.1)"
-              shadowOffset={{ width: 0, height: 1 }}
-              shadowOpacity={0.1}
-              shadowRadius={2}
-            >
-              <Picker
-                selectedValue={selectedCountry}
-                onValueChange={setSelectedCountry}
-                style={{ marginHorizontal: 8 }}
-              >
-                {countries.map((country) => (
-                  <Picker.Item
-                    key={country}
-                    label={country}
-                    value={country}
-                  />
-                ))}
-              </Picker>
-            </View>
-          </YStack>
-
-          {/* Location Selection */}
-          <YStack gap="$3" marginBottom="$4">
-            <Text fontSize="$3" color="#6b7280" fontWeight="600">
-              📍 City/Location
-            </Text>
-            <View
-              borderWidth={1}
-              borderColor="rgba(203, 213, 225, 0.6)"
-              borderRadius={8}
-              backgroundColor="rgba(255, 255, 255, 0.9)"
-              shadowColor="rgba(0, 0, 0, 0.1)"
-              shadowOffset={{ width: 0, height: 1 }}
-              shadowOpacity={0.1}
-              shadowRadius={2}
-              opacity={selectedCountry ? 1 : 0.5}
-            >
-              <Picker
-                selectedValue={selectedLocation}
-                onValueChange={setSelectedLocation}
-                style={{ marginHorizontal: 8 }}
-                enabled={Boolean(selectedCountry && availableLocations.length > 0)}
-              >
-                {availableLocations.map((location) => (
-                  <Picker.Item
-                    key={location.id}
-                    label={location.name}
-                    value={location.id}
-                  />
-                ))}
-              </Picker>
-            </View>
-          </YStack>
-
-          {/* Preview */}
-          {selectedLocationName && selectedLocation !== userProfile?.location_id && (
-            <Card
-              backgroundColor="rgba(59, 130, 246, 0.1)"
-              borderColor="#3b82f6"
-              borderWidth={1}
-              padding="$4"
-              borderRadius={8}
-              marginBottom="$4"
-            >
-              <Text fontSize="$3" color="#1e40af" fontWeight="500" marginBottom="$1">
-                You&apos;ll see dogs from:
-              </Text>
-              <XStack alignItems="center" gap="$2">
-                <MapPin size={16} color="#3b82f6" />
-                <Text fontSize="$4" color="#1e40af" fontWeight="bold">
-                  {selectedLocationName.name}, {selectedCountry}
-                </Text>
-              </XStack>
+            <Card style={[
+              styles.locationCard,
+              selectedLocationId === location.id && styles.selectedCard
+            ]}>
+              <View style={styles.locationContent}>
+                <View style={styles.locationInfo}>
+                  <View style={styles.locationIcon}>
+                    <MapPin size={16} color="white" />
+                  </View>
+                  <View style={styles.locationText}>
+                    <Text variant="subheading" style={styles.locationName}>
+                      {location.name}
+                    </Text>
+                    <Text color="secondary" style={styles.locationCountry}>
+                      {location.country}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.locationActions}>
+                  {selectedLocationId === location.id ? (
+                    <View style={styles.selectedIndicator}>
+                      <Text style={styles.selectedText}>✓</Text>
+                    </View>
+                  ) : (
+                    <ChevronRight size={20} color={theme.colors.textSecondary} />
+                  )}
+                </View>
+              </View>
             </Card>
-          )}
+          </TouchableOpacity>
+        ))}
 
-          {/* Update Button */}
-          <Button
-            size="$5"
-            backgroundColor={loading || selectedLocation === userProfile?.location_id ? "#9ca3af" : "#3b82f6"}
-            borderColor={loading || selectedLocation === userProfile?.location_id ? "#9ca3af" : "#3b82f6"}
-            color="white"
-            borderRadius={12}
-            onPress={updateUserLocation}
-            disabled={loading || selectedLocation === userProfile?.location_id}
-            hoverStyle={!loading && selectedLocation !== userProfile?.location_id ? { backgroundColor: '#1d4ed8' } : {}}
-            pressStyle={!loading && selectedLocation !== userProfile?.location_id ? { backgroundColor: '#2563eb' } : {}}
-            shadowColor={!loading && selectedLocation !== userProfile?.location_id ? "#3b82f6" : "transparent"}
-            shadowOffset={{ width: 0, height: 4 }}
-            shadowOpacity={0.3}
-            shadowRadius={8}
-            elevation={6}
-            icon={loading ? undefined : Check}
-          >
-            <Text fontSize="$4" fontWeight="600" color="white">
-              {loading ? 'Updating Location...' : 'Update Location'}
-            </Text>
-          </Button>
-        </Card>
+        <Button
+          onPress={handleLocationChange}
+          disabled={loading || !selectedLocationId || selectedLocationId === userProfile?.location_id}
+          style={styles.saveButton}
+        >
+          {loading ? 'Updating...' : 'Save Changes'}
+        </Button>
       </ScrollView>
-    </YStack>
+    </View>
   );
 }
+
+const createStyles = (theme: any) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
+  header: {
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    paddingTop: 48,
+    backgroundColor: theme.colors.card,
+    borderBottomLeftRadius: theme.borderRadius.large,
+    borderBottomRightRadius: theme.borderRadius.large,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    shadowColor: theme.colors.shadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  headerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
+  backButton: {
+    padding: 8,
+    borderRadius: theme.borderRadius.medium,
+    backgroundColor: theme.colors.card,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  title: {
+    flex: 1,
+  },
+  subtitle: {
+    textAlign: 'center',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 120,
+  },
+  locationCard: {
+    marginBottom: 12,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  selectedCard: {
+    borderColor: theme.colors.primary,
+    backgroundColor: `${theme.colors.primary}08`,
+  },
+  locationContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 0,
+  },
+  locationInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  locationIcon: {
+    backgroundColor: theme.colors.primary,
+    borderRadius: theme.borderRadius.medium,
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  locationText: {
+    flex: 1,
+  },
+  locationName: {
+    marginBottom: 2,
+    fontWeight: '600',
+  },
+  locationCountry: {
+    fontSize: 14,
+  },
+  locationActions: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  selectedIndicator: {
+    backgroundColor: theme.colors.primary,
+    borderRadius: 15,
+    width: 30,
+    height: 30,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  selectedText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  saveButton: {
+    marginTop: 32,
+    marginBottom: 16,
+  },
+});

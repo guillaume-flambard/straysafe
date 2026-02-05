@@ -1,25 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { Alert, Platform, Keyboard, KeyboardAvoidingView } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import {
-  YStack,
-  XStack,
-  Text,
-  Card,
-  Button,
-  Input,
-  ScrollView,
-  View,
-  Switch,
-  Avatar
-} from 'tamagui';
+import { Picker } from '@react-native-picker/picker';
+import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
+import { ArrowLeft, Calendar, Camera, MapPin, Plus, Tag, User } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
+import { 
+  Alert, 
+  Image, 
+  Keyboard, 
+  KeyboardAvoidingView, 
+  Platform, 
+  ScrollView, 
+  StyleSheet, 
+  Switch, 
+  TouchableOpacity, 
+  View 
+} from 'react-native';
+import { Button, Card, Input, Text } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { useLoading } from '../contexts/LoadingContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { supabase } from '../lib/supabase';
-import { router } from 'expo-router';
-import { ArrowLeft, Camera, Calendar, MapPin, Plus, Tag, User } from 'lucide-react-native';
-import { Picker } from '@react-native-picker/picker';
 
 export default function AddDogScreen() {
   const [loading, setLoading] = useState(false);
@@ -39,13 +40,15 @@ export default function AddDogScreen() {
   const [showRescueDatePicker, setShowRescueDatePicker] = useState(false);
   const [birthDateObj, setBirthDateObj] = useState<Date | null>(null);
   const [rescueDateObj, setRescueDateObj] = useState<Date | null>(null);
+  
   const { userProfile } = useAuth();
   const { setLoading: setGlobalLoading } = useLoading();
+  const { theme, colorScheme } = useTheme();
+  const isDark = colorScheme === 'dark';
+  
+  const styles = createStyles(theme, isDark);
 
   useEffect(() => {
-    // Don't set rescue date automatically - let user choose
-
-    // Setup keyboard listeners
     const keyboardShowListener = Keyboard.addListener('keyboardDidShow', () => {
       setKeyboardVisible(true);
     });
@@ -146,7 +149,6 @@ export default function AddDogScreen() {
     try {
       const filename = `dog_${Date.now()}.jpg`;
       
-      // For React Native, we need to use the file URI directly
       const file = {
         uri,
         type: 'image/jpeg',
@@ -162,7 +164,6 @@ export default function AddDogScreen() {
 
       if (error) {
         console.error('Upload error:', error);
-        // Don't fail the whole process if photo upload fails
         Alert.alert('Photo Upload Warning', 'The dog was added but the photo could not be uploaded. You can add a photo later.');
         return null;
       }
@@ -171,7 +172,6 @@ export default function AddDogScreen() {
         .from('dogs-photos')
         .getPublicUrl(filename);
 
-      console.log('Generated photo URL:', publicUrl);
       return publicUrl;
     } catch (error) {
       console.error('Error uploading photo:', error);
@@ -197,7 +197,6 @@ export default function AddDogScreen() {
     try {
       let photoUrl: string | null = null;
       
-      // Upload photo if one was selected
       if (photoUri) {
         photoUrl = await uploadPhoto(photoUri);
       }
@@ -223,9 +222,7 @@ export default function AddDogScreen() {
 
       if (error) {
         console.error('Error adding dog:', error);
-        console.error('User profile:', userProfile);
-        console.error('Dog data being inserted:', dogData);
-        Alert.alert('Error', `Failed to add dog: ${error.message}\n\nUser ID: ${userProfile?.id}\nLocation ID: ${userProfile?.location_id}\nRole: ${userProfile?.role}`);
+        Alert.alert('Error', `Failed to add dog: ${error.message}`);
       } else {
         Alert.alert(
           'Success!', 
@@ -259,580 +256,528 @@ export default function AddDogScreen() {
 
   return (
     <KeyboardAvoidingView 
-      style={{ flex: 1 }} 
+      style={styles.container} 
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <YStack flex={1} backgroundColor="$background">
-      {/* Header */}
-      <YStack
-        paddingHorizontal="$6"
-        paddingVertical="$4"
-        paddingTop="$12"
-        backgroundColor="$backgroundStrong"
-        borderBottomLeftRadius="$glass"
-        borderBottomRightRadius="$glass"
-        borderBottomWidth={1}
-        borderBottomColor="$borderColor"
-        shadowColor="$shadowColor"
-        shadowOffset={{ width: 0, height: 4 }}
-        shadowOpacity={0.15}
-        shadowRadius={12}
-        elevation={8}
-        gap="$4"
-      >
-        <XStack alignItems="center" gap="$3">
-          <Button
-            size="$3"
-            variant="outlined"
-            backgroundColor="rgba(255, 255, 255, 0.9)"
-            borderColor="rgba(203, 213, 225, 0.6)"
-            color="#6b7280"
-            borderRadius={8}
+      <View style={styles.header}>
+        <View style={styles.headerContent}>
+          <TouchableOpacity
+            style={styles.backButton}
             onPress={() => router.back()}
-            icon={ArrowLeft}
-          />
-          <Text fontSize="$7" fontWeight="bold" color="$gray12" flex={1}>
+          >
+            <ArrowLeft size={16} color={theme.colors.text} />
+          </TouchableOpacity>
+          <Text variant="heading" style={styles.title}>
             Add New Dog
           </Text>
-        </XStack>
+        </View>
         
-        <Text fontSize="$3" color="#64748b" textAlign="center">
+        <Text color="secondary" style={styles.subtitle}>
           Register a new rescue dog in the system
         </Text>
-      </YStack>
+      </View>
       
       <ScrollView
-        flex={1}
+        style={styles.scrollView}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
+        contentContainerStyle={styles.scrollContent}
       >
         {/* Photo Section */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          marginBottom="$4"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$3">
-            <View
-              backgroundColor="#8b5cf6"
-              borderRadius={8}
-              padding="$2"
-            >
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.iconContainer, { backgroundColor: '#8b5cf6' }]}>
               <Camera size={16} color="white" />
             </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Photo
-            </Text>
-          </XStack>
+            <Text variant="subheading">Photo</Text>
+          </View>
           
-          <YStack alignItems="center" gap="$3">
+          <View style={styles.photoSection}>
             {photoUri ? (
-              <Avatar size="$12" borderRadius={12}>
-                <Avatar.Image src={photoUri} />
-              </Avatar>
+              <View style={styles.photoContainer}>
+                <Image source={{ uri: photoUri }} style={styles.photo} />
+              </View>
             ) : (
-              <View
-                width={120}
-                height={120}
-                borderRadius={12}
-                backgroundColor="#f3f4f6"
-                borderWidth={2}
-                borderColor="#d1d5db"
-                borderStyle="dashed"
-                justifyContent="center"
-                alignItems="center"
-              >
-                <Camera size={32} color="#6b7280" />
-                <Text fontSize="$2" color="#6b7280" textAlign="center" marginTop="$1">
+              <View style={styles.emptyPhotoContainer}>
+                <Camera size={32} color={theme.colors.textSecondary} />
+                <Text color="secondary" style={styles.emptyPhotoText}>
                   No photo
                 </Text>
               </View>
             )}
             
             <Button
-              size="$3"
-              variant="outlined"
-              backgroundColor="rgba(139, 92, 246, 0.1)"
-              borderColor="#8b5cf6"
-              color="#8b5cf6"
-              borderRadius={8}
+              variant="outline"
               onPress={showImagePicker}
+              style={styles.photoButton}
             >
               {photoUri ? 'Change Photo' : 'Add Photo'}
             </Button>
-          </YStack>
+          </View>
         </Card>
 
         {/* Basic Information */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          marginBottom="$4"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$4">
-            <View
-              backgroundColor="#3b82f6"
-              borderRadius={8}
-              padding="$2"
-            >
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.iconContainer, { backgroundColor: '#3b82f6' }]}>
               <User size={16} color="white" />
             </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Basic Information
-            </Text>
-          </XStack>
+            <Text variant="subheading">Basic Information</Text>
+          </View>
 
-          <YStack gap="$3">
-            {/* Name */}
-            <YStack gap="$2">
-              <Text fontSize="$3" color="#6b7280" fontWeight="600">
-                Name *
-              </Text>
-              <Input
-                size="$4"
-                placeholder="Enter dog's name"
-                value={name}
-                onChangeText={setName}
-                backgroundColor="rgba(255, 255, 255, 0.9)"
-                borderColor="rgba(203, 213, 225, 0.6)"
-                borderRadius={8}
-                fontSize="$3"
-                paddingHorizontal="$3"
-              />
-            </YStack>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Name *</Text>
+            <Input
+              placeholder="Enter dog's name"
+              value={name}
+              onChangeText={setName}
+              style={styles.input}
+            />
+          </View>
 
-            {/* Gender */}
-            <YStack gap="$2">
-              <Text fontSize="$3" color="#6b7280" fontWeight="600">
-                Gender
-              </Text>
-              <View
-                borderWidth={1}
-                borderColor="rgba(203, 213, 225, 0.6)"
-                borderRadius={8}
-                backgroundColor="rgba(255, 255, 255, 0.9)"
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Gender</Text>
+            <View style={styles.pickerContainer}>
+              <Picker
+                selectedValue={gender}
+                onValueChange={(value) => setGender(value)}
+                style={[styles.picker, { color: theme.colors.text }]}
               >
-                <Picker
-                  selectedValue={gender}
-                  onValueChange={(value) => setGender(value)}
-                  style={{ marginHorizontal: 8 }}
-                >
-                  <Picker.Item label="Unknown" value="unknown" />
-                  <Picker.Item label="Male" value="male" />
-                  <Picker.Item label="Female" value="female" />
-                </Picker>
-              </View>
-            </YStack>
+                <Picker.Item label="Unknown" value="unknown" color={theme.colors.text} />
+                <Picker.Item label="Male" value="male" color={theme.colors.text} />
+                <Picker.Item label="Female" value="female" color={theme.colors.text} />
+              </Picker>
+            </View>
+          </View>
 
-            {/* Status */}
-            <YStack gap="$2">
-              <Text fontSize="$3" color="#6b7280" fontWeight="600">
-                Status
-              </Text>
-              <View
-                borderWidth={1}
-                borderColor="rgba(203, 213, 225, 0.6)"
-                borderRadius={8}
-                backgroundColor="rgba(255, 255, 255, 0.9)"
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Status</Text>
+            <View style={styles.pickerContainer}>
+              <Picker
+                selectedValue={status}
+                onValueChange={(value) => setStatus(value)}
+                style={[styles.picker, { color: theme.colors.text }]}
               >
-                <Picker
-                  selectedValue={status}
-                  onValueChange={(value) => setStatus(value)}
-                  style={{ marginHorizontal: 8 }}
-                >
-                  <Picker.Item label="Available" value="available" />
-                  <Picker.Item label="Fostered" value="fostered" />
-                  <Picker.Item label="Adopted" value="adopted" />
-                  <Picker.Item label="Injured" value="injured" />
-                  <Picker.Item label="Missing" value="missing" />
-                  <Picker.Item label="Hidden" value="hidden" />
-                  <Picker.Item label="Deceased" value="deceased" />
-                </Picker>
-              </View>
-            </YStack>
+                <Picker.Item label="Available" value="available" color={theme.colors.text} />
+                <Picker.Item label="Fostered" value="fostered" color={theme.colors.text} />
+                <Picker.Item label="Adopted" value="adopted" color={theme.colors.text} />
+                <Picker.Item label="Injured" value="injured" color={theme.colors.text} />
+                <Picker.Item label="Missing" value="missing" color={theme.colors.text} />
+                <Picker.Item label="Hidden" value="hidden" color={theme.colors.text} />
+                <Picker.Item label="Deceased" value="deceased" color={theme.colors.text} />
+              </Picker>
+            </View>
+          </View>
 
-            {/* Sterilized */}
-            <XStack justifyContent="space-between" alignItems="center" paddingVertical="$2">
-              <Text fontSize="$3" color="#6b7280" fontWeight="600">
-                Sterilized
-              </Text>
-              <Switch
-                size="$3"
-                checked={sterilized}
-                onCheckedChange={setSterilized}
-              >
-                <Switch.Thumb backgroundColor="white" />
-              </Switch>
-            </XStack>
-          </YStack>
+          <View style={styles.switchRow}>
+            <Text style={styles.label}>Sterilized</Text>
+            <Switch
+              value={sterilized}
+              onValueChange={setSterilized}
+              trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+              thumbColor={sterilized ? theme.colors.primaryText : theme.colors.card}
+            />
+          </View>
         </Card>
 
         {/* Dates */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          marginBottom="$4"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$4">
-            <View
-              backgroundColor="#10b981"
-              borderRadius={8}
-              padding="$2"
-            >
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.iconContainer, { backgroundColor: '#10b981' }]}>
               <Calendar size={16} color="white" />
             </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Important Dates
-            </Text>
-          </XStack>
+            <Text variant="subheading">Important Dates</Text>
+          </View>
 
-          <YStack gap="$3">
-            {/* Birth Date */}
-            <YStack gap="$2">
-              <Text fontSize="$3" color="#6b7280" fontWeight="600">
-                Birth Date (optional)
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Birth Date (optional)</Text>
+            <TouchableOpacity
+              style={styles.dateButton}
+              onPress={() => {
+                if (!birthDateObj) {
+                  setBirthDateObj(new Date());
+                }
+                setShowBirthDatePicker(true);
+              }}
+            >
+              <Calendar size={16} color={theme.colors.text} />
+              <Text style={styles.dateButtonText}>
+                {birthDate || 'Select birth date'}
               </Text>
-              <Button
-                size="$4"
-                variant="outlined"
-                backgroundColor="rgba(255, 255, 255, 0.9)"
-                borderColor="rgba(203, 213, 225, 0.6)"
-                color="#6b7280"
-                borderRadius={8}
-                justifyContent="flex-start"
-                paddingHorizontal="$3"
-                onPress={() => {
-                  if (!birthDateObj) {
-                    setBirthDateObj(new Date());
-                  }
-                  setShowBirthDatePicker(true);
-                }}
-              >
-                <XStack alignItems="center" gap="$2">
-                  <Calendar size={16} color="#6b7280" />
-                  <Text fontSize="$3" color="#6b7280">
-                    {birthDate || 'Select birth date'}
-                  </Text>
-                </XStack>
-              </Button>
-              {showBirthDatePicker && birthDateObj && (
-                <DateTimePicker
-                  value={birthDateObj}
-                  mode="date"
-                  display="default"
-                  onChange={handleBirthDateChange}
-                />
-              )}
-            </YStack>
+            </TouchableOpacity>
+            {showBirthDatePicker && birthDateObj && (
+              <DateTimePicker
+                value={birthDateObj}
+                mode="date"
+                display="default"
+                onChange={handleBirthDateChange}
+                themeVariant={isDark ? "dark" : "light"}
+              />
+            )}
+          </View>
 
-            {/* Rescue Date */}
-            <YStack gap="$2">
-              <Text fontSize="$3" color="#6b7280" fontWeight="600">
-                Rescue Date
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Rescue Date</Text>
+            <TouchableOpacity
+              style={styles.dateButton}
+              onPress={() => {
+                if (!rescueDateObj) {
+                  setRescueDateObj(new Date());
+                }
+                setShowRescueDatePicker(true);
+              }}
+            >
+              <Calendar size={16} color={theme.colors.text} />
+              <Text style={styles.dateButtonText}>
+                {rescueDate || 'Select rescue date'}
               </Text>
-              <Button
-                size="$4"
-                variant="outlined"
-                backgroundColor="rgba(255, 255, 255, 0.9)"
-                borderColor="rgba(203, 213, 225, 0.6)"
-                color="#6b7280"
-                borderRadius={8}
-                justifyContent="flex-start"
-                paddingHorizontal="$3"
-                onPress={() => {
-                  if (!rescueDateObj) {
-                    setRescueDateObj(new Date());
-                  }
-                  setShowRescueDatePicker(true);
-                }}
-              >
-                <XStack alignItems="center" gap="$2">
-                  <Calendar size={16} color="#6b7280" />
-                  <Text fontSize="$3" color="#6b7280">
-                    {rescueDate || 'Select rescue date'}
-                  </Text>
-                </XStack>
-              </Button>
-              {showRescueDatePicker && rescueDateObj && (
-                <DateTimePicker
-                  value={rescueDateObj}
-                  mode="date"
-                  display="default"
-                  onChange={handleRescueDateChange}
-                />
-              )}
-            </YStack>
-          </YStack>
+            </TouchableOpacity>
+            {showRescueDatePicker && rescueDateObj && (
+              <DateTimePicker
+                value={rescueDateObj}
+                mode="date"
+                display="default"
+                onChange={handleRescueDateChange}
+                themeVariant={isDark ? "dark" : "light"}
+              />
+            )}
+          </View>
         </Card>
 
         {/* Location */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          marginBottom="$4"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$4">
-            <View
-              backgroundColor="#f59e0b"
-              borderRadius={8}
-              padding="$2"
-            >
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.iconContainer, { backgroundColor: '#f59e0b' }]}>
               <MapPin size={16} color="white" />
             </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Location
-            </Text>
-          </XStack>
+            <Text variant="subheading">Location</Text>
+          </View>
 
-          <YStack gap="$2">
-            <Text fontSize="$3" color="#6b7280" fontWeight="600">
-              Specific Location (optional)
-            </Text>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Specific Location (optional)</Text>
             <Input
-              size="$4"
               placeholder="e.g., Beach Road, Thong Sala"
               value={locationText}
               onChangeText={setLocationText}
-              backgroundColor="rgba(255, 255, 255, 0.9)"
-              borderColor="rgba(203, 213, 225, 0.6)"
-              borderRadius={8}
-              fontSize="$3"
-              paddingHorizontal="$3"
+              style={styles.input}
             />
-          </YStack>
+          </View>
         </Card>
 
         {/* Tags */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          marginBottom="$4"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$4">
-            <View
-              backgroundColor="#ef4444"
-              borderRadius={8}
-              padding="$2"
-            >
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.iconContainer, { backgroundColor: '#ef4444' }]}>
               <Tag size={16} color="white" />
             </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Tags
-            </Text>
-          </XStack>
+            <Text variant="subheading">Tags</Text>
+          </View>
 
-          <YStack gap="$3">
-            {/* Current Tags */}
-            {tags.length > 0 && (
-              <XStack gap="$2" flexWrap="wrap">
-                {tags.map((tag, index) => {
-                  const tagColors = getTagColor(tag);
-                  return (
-                    <XStack
-                      key={index}
-                      backgroundColor={tagColors.bg}
-                      borderColor={tagColors.border}
-                      borderWidth={1}
-                      paddingHorizontal="$2"
-                      paddingVertical="$1"
-                      borderRadius={6}
-                      alignItems="center"
-                      gap="$1"
+          {/* Current Tags */}
+          {tags.length > 0 && (
+            <View style={styles.tagsContainer}>
+              {tags.map((tag, index) => {
+                const tagColors = getTagColor(tag);
+                return (
+                  <View
+                    key={index}
+                    style={[
+                      styles.tag,
+                      {
+                        backgroundColor: tagColors.bg,
+                        borderColor: tagColors.border,
+                      }
+                    ]}
+                  >
+                    <Text style={[styles.tagText, { color: tagColors.text }]}>
+                      {tag}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => removeTag(tag)}
+                      style={styles.tagRemove}
                     >
-                      <Text fontSize="$2" color={tagColors.text} fontWeight="600">
-                        {tag}
-                      </Text>
-                      <Button
-                        size="$1"
-                        backgroundColor="transparent"
-                        color={tagColors.text}
-                        onPress={() => removeTag(tag)}
-                        padding="$0"
-                        minHeight={16}
-                        minWidth={16}
-                      >
+                      <Text style={[styles.tagRemoveText, { color: tagColors.text }]}>
                         ×
-                      </Button>
-                    </XStack>
-                  );
-                })}
-              </XStack>
-            )}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          )}
 
-            {/* Predefined Tags */}
-            <Text fontSize="$3" color="#6b7280" fontWeight="600">
-              Quick Tags
-            </Text>
-            <XStack gap="$2" flexWrap="wrap">
+          {/* Predefined Tags */}
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Quick Tags</Text>
+            <View style={styles.tagsContainer}>
               {predefinedTags.map((tag) => (
-                <Button
+                <TouchableOpacity
                   key={tag}
-                  size="$2"
-                  variant="outlined"
-                  backgroundColor={tags.includes(tag) ? "#3b82f6" : "transparent"}
-                  borderColor="#3b82f6"
-                  color={tags.includes(tag) ? "white" : "#3b82f6"}
-                  borderRadius={6}
+                  style={[
+                    styles.quickTag,
+                    {
+                      backgroundColor: tags.includes(tag) ? theme.colors.primary : 'transparent',
+                      borderColor: theme.colors.primary,
+                    }
+                  ]}
                   onPress={() => tags.includes(tag) ? removeTag(tag) : addTag(tag)}
                 >
-                  {tag}
-                </Button>
+                  <Text style={[
+                    styles.quickTagText,
+                    { color: tags.includes(tag) ? theme.colors.primaryText : theme.colors.primary }
+                  ]}>
+                    {tag}
+                  </Text>
+                </TouchableOpacity>
               ))}
-            </XStack>
+            </View>
+          </View>
 
-            {/* Custom Tag Input */}
-            <YStack gap="$2">
-              <Text fontSize="$3" color="#6b7280" fontWeight="600">
-                Add Custom Tag
-              </Text>
-              <XStack gap="$2" alignItems="center">
-                <Input
-                  flex={1}
-                  size="$3"
-                  placeholder="Enter tag name"
-                  value={newTag}
-                  onChangeText={setNewTag}
-                  backgroundColor="rgba(255, 255, 255, 0.9)"
-                  borderColor="rgba(203, 213, 225, 0.6)"
-                  borderRadius={8}
-                  fontSize="$3"
-                  paddingHorizontal="$3"
-                />
-                <Button
-                  size="$3"
-                  backgroundColor="#3b82f6"
-                  borderColor="#3b82f6"
-                  color="white"
-                  borderRadius={8}
-                  onPress={() => addTag(newTag)}
-                  icon={Plus}
-                />
-              </XStack>
-            </YStack>
-          </YStack>
+          {/* Custom Tag Input */}
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Add Custom Tag</Text>
+            <View style={styles.customTagContainer}>
+              <Input
+                placeholder="Enter tag name"
+                value={newTag}
+                onChangeText={setNewTag}
+                style={[styles.input, styles.customTagInput]}
+              />
+              <TouchableOpacity
+                style={styles.addTagButton}
+                onPress={() => addTag(newTag)}
+              >
+                <Plus size={16} color={theme.colors.primaryText} />
+              </TouchableOpacity>
+            </View>
+          </View>
         </Card>
 
         {/* Notes */}
-        <Card
-          elevate
-          size="$4"
-          bordered
-          backgroundColor="rgba(255, 255, 255, 0.95)"
-          borderColor="rgba(203, 213, 225, 0.6)"
-          padding="$5"
-          marginBottom="$6"
-          borderRadius={12}
-          shadowColor="rgba(0, 0, 0, 0.1)"
-          shadowOffset={{ width: 0, height: 2 }}
-          shadowOpacity={0.1}
-          shadowRadius={4}
-          elevation={4}
-        >
-          <XStack alignItems="center" gap="$3" marginBottom="$4">
-            <View
-              backgroundColor="#6b7280"
-              borderRadius={8}
-              padding="$2"
-            >
-              <Text fontSize="$3" color="white">📝</Text>
+        <Card style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.iconContainer, { backgroundColor: '#6b7280' }]}>
+              <Text style={styles.iconEmoji}>📝</Text>
             </View>
-            <Text fontSize="$5" fontWeight="600" color="#1e293b">
-              Notes
-            </Text>
-          </XStack>
+            <Text variant="subheading">Notes</Text>
+          </View>
 
-          <YStack gap="$2">
-            <Text fontSize="$3" color="#6b7280" fontWeight="600">
-              Additional Information (optional)
-            </Text>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Additional Information (optional)</Text>
             <Input
-              size="$4"
               placeholder="Any additional information about the dog..."
               value={notes}
               onChangeText={setNotes}
-              backgroundColor="rgba(255, 255, 255, 0.9)"
-              borderColor="rgba(203, 213, 225, 0.6)"
-              borderRadius={8}
-              fontSize="$3"
-              paddingHorizontal="$3"
+              style={[styles.input, styles.notesInput]}
               multiline
               numberOfLines={4}
             />
-          </YStack>
+          </View>
         </Card>
 
         {/* Submit Button */}
         <Button
-          size="$5"
-          backgroundColor="#3b82f6"
-          borderColor="#3b82f6"
-          color="white"
-          borderRadius={12}
           onPress={handleSubmit}
           disabled={loading}
-          shadowColor="#3b82f6"
-          shadowOffset={{ width: 0, height: 4 }}
-          shadowOpacity={0.3}
-          shadowRadius={8}
-          elevation={6}
-          marginBottom="$4"
+          style={styles.submitButton}
         >
-          <Text fontSize="$4" fontWeight="600" color="white">
-            {loading ? 'Adding Dog...' : 'Add Dog'}
-          </Text>
+          {loading ? 'Adding Dog...' : 'Add Dog'}
         </Button>
       </ScrollView>
-    </YStack>
     </KeyboardAvoidingView>
   );
 }
+
+const createStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
+  header: {
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    paddingTop: 48,
+    backgroundColor: theme.colors.card,
+    borderBottomLeftRadius: theme.borderRadius.large,
+    borderBottomRightRadius: theme.borderRadius.large,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    shadowColor: theme.colors.shadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  headerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
+  backButton: {
+    padding: 8,
+    borderRadius: theme.borderRadius.medium,
+    backgroundColor: theme.colors.card,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  title: {
+    flex: 1,
+  },
+  subtitle: {
+    textAlign: 'center',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 120,
+  },
+  section: {
+    marginBottom: 16,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
+  iconContainer: {
+    borderRadius: theme.borderRadius.medium,
+    padding: 8,
+  },
+  iconEmoji: {
+    fontSize: 12,
+    color: 'white',
+  },
+  photoSection: {
+    alignItems: 'center',
+    gap: 12,
+  },
+  photoContainer: {
+    width: 120,
+    height: 120,
+    borderRadius: theme.borderRadius.large,
+    overflow: 'hidden',
+  },
+  photo: {
+    width: '100%',
+    height: '100%',
+  },
+  emptyPhotoContainer: {
+    width: 120,
+    height: 120,
+    borderRadius: theme.borderRadius.large,
+    backgroundColor: theme.colors.card,
+    borderWidth: 2,
+    borderColor: theme.colors.border,
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyPhotoText: {
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  photoButton: {
+    paddingHorizontal: 24,
+  },
+  formGroup: {
+    marginBottom: 16,
+  },
+  label: {
+    marginBottom: 8,
+    fontWeight: '600',
+    color: theme.colors.text,
+  },
+  input: {
+    marginBottom: 0,
+  },
+  pickerContainer: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.medium,
+    backgroundColor: theme.colors.inputBackground,
+  },
+  picker: {
+    marginHorizontal: 8,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  dateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: theme.colors.inputBackground,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.medium,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  dateButtonText: {
+    color: theme.colors.text,
+  },
+  tagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 8,
+  },
+  tag: {
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tagText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  tagRemove: {
+    padding: 0,
+    minHeight: 16,
+    minWidth: 16,
+  },
+  tagRemoveText: {
+    fontWeight: 'bold',
+  },
+  quickTag: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginBottom: 8,
+  },
+  quickTagText: {
+    fontWeight: '600',
+  },
+  customTagContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  customTagInput: {
+    flex: 1,
+  },
+  addTagButton: {
+    backgroundColor: theme.colors.primary,
+    borderRadius: theme.borderRadius.medium,
+    padding: 12,
+  },
+  notesInput: {
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  submitButton: {
+    marginTop: 16,
+    marginBottom: 16,
+  },
+});

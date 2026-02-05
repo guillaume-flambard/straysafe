@@ -54,11 +54,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="users"
+        name="admin"
         options={{
-          title: 'Users',
+          title: 'Admin',
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="person.2.fill" color={color} />,
-          href: isAdmin ? '/(tabs)/users' : null,
+          href: isAdmin ? '/(tabs)/admin' : null,
         }}
       />
       <Tabs.Screen
